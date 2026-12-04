@@ -30,6 +30,7 @@ import dtv.mobile.model.Platform
 import dtv.mobile.model.Streamer
 import dtv.mobile.state.AppState
 import dtv.mobile.ui.components.BilibiliWebLoginSheet
+import dtv.mobile.ui.components.DouyuWebLoginSheet
 import dtv.mobile.ui.components.StreamerCard
 import dtv.mobile.ui.components.StreamerCardStyle
 import dtv.mobile.util.runSuspendCatching
@@ -52,6 +53,8 @@ fun SearchScreen(
 
   var showBilibiliLoginSheet by remember { mutableStateOf(false) }
   var bilibiliLoggedIn by remember { mutableStateOf(false) }
+  var showDouyuLoginSheet by remember { mutableStateOf(false) }
+  var douyuLoggedIn by remember { mutableStateOf(false) }
 
   val placeholder = when (platform) {
     Platform.Huya -> "搜索虎牙主播/房间..."
@@ -88,6 +91,12 @@ fun SearchScreen(
       showBilibiliLoginSheet = false
       false
     }
+    douyuLoggedIn = if (platform == Platform.Douyu) {
+      !appState.repo.getDouyuCookie().isNullOrBlank()
+    } else {
+      showDouyuLoginSheet = false
+      false
+    }
   }
 
   if (platform == Platform.Bilibili && showBilibiliLoginSheet) {
@@ -102,6 +111,18 @@ fun SearchScreen(
     )
   }
 
+  if (platform == Platform.Douyu && showDouyuLoginSheet) {
+    DouyuWebLoginSheet(
+      onDismissRequest = { showDouyuLoginSheet = false },
+      onCookieCaptured = { cookieHeader ->
+        scope.launch {
+          appState.repo.mergeDouyuCookie(cookieHeader)
+          douyuLoggedIn = !appState.repo.getDouyuCookie().isNullOrBlank()
+        }
+      },
+    )
+  }
+
   Column(
     modifier = modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -111,23 +132,33 @@ fun SearchScreen(
       onValueChange = { query = it },
       placeholder = { Text(placeholder) },
       trailingIcon = {
-        if (platform == Platform.Bilibili) {
+        if (platform == Platform.Bilibili || platform == Platform.Douyu) {
+          val isDouyu = platform == Platform.Douyu
+          val loggedIn = if (isDouyu) douyuLoggedIn else bilibiliLoggedIn
           IconButton(
             onClick = {
-              if (bilibiliLoggedIn) {
-                scope.launch {
-                  appState.repo.clearBilibiliCookie()
-                  bilibiliLoggedIn = false
+              when {
+                isDouyu && loggedIn -> {
+                  scope.launch {
+                    appState.repo.clearDouyuCookie()
+                    douyuLoggedIn = false
+                  }
                 }
-              } else {
-                showBilibiliLoginSheet = true
+                isDouyu -> showDouyuLoginSheet = true
+                loggedIn -> {
+                  scope.launch {
+                    appState.repo.clearBilibiliCookie()
+                    bilibiliLoggedIn = false
+                  }
+                }
+                else -> showBilibiliLoginSheet = true
               }
             },
           ) {
             Icon(
-              imageVector = if (bilibiliLoggedIn) Icons.AutoMirrored.Filled.Logout else Icons.Default.AccountCircle,
-              contentDescription = if (bilibiliLoggedIn) "退出登录" else "登录",
-              tint = if (bilibiliLoggedIn) {
+              imageVector = if (loggedIn) Icons.AutoMirrored.Filled.Logout else Icons.Default.AccountCircle,
+              contentDescription = if (loggedIn) "退出登录" else "登录",
+              tint = if (loggedIn) {
                 MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
               } else {
                 MaterialTheme.colorScheme.primary

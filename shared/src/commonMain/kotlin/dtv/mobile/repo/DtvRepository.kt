@@ -161,4 +161,10 @@ interface DtvRepository {
   suspend fun mergeBilibiliCookie(cookieHeader: String)
 
   suspend fun clearBilibiliCookie()
+
+  suspend fun getDouyuCookie(): String?
+
+  suspend fun mergeDouyuCookie(cookieHeader: String)
+
+  suspend fun clearDouyuCookie()
 }

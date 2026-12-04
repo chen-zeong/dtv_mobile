@@ -201,6 +201,12 @@ class FakeDtvRepository : DtvRepository {
 
   override suspend fun clearBilibiliCookie() {}
 
+  override suspend fun getDouyuCookie(): String? = null
+
+  override suspend fun mergeDouyuCookie(cookieHeader: String) {}
+
+  override suspend fun clearDouyuCookie() {}
+
   private fun fakeRooms(platform: Platform, start: Int, count: Int): List<Streamer> {
     val titles = listOf(
       "深夜高能整活，来就对了",

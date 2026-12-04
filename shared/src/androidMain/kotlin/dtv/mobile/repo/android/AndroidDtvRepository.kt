@@ -14,6 +14,7 @@ import dtv.mobile.platform.douyin.DouyinWebApiAndroid
 import dtv.mobile.platform.douyin.DouyinDanmakuClientAndroid
 import dtv.mobile.platform.douyu.DouyuCate2DirectoryApi
 import dtv.mobile.platform.douyu.DouyuCate3DirectoryApi
+import dtv.mobile.platform.douyu.DouyuCookieStoreAndroid
 import dtv.mobile.platform.douyu.DouyuCategoriesApi
 import dtv.mobile.platform.douyu.DouyuDanmakuClientAndroid
 import dtv.mobile.platform.douyu.DouyuSearchApiAndroid
@@ -74,7 +75,10 @@ class AndroidDtvRepository(
   private val douyuThreeCateApi = DouyuThreeCateApi(client)
   private val douyuCate2DirectoryApi = DouyuCate2DirectoryApi(client)
   private val douyuCate3DirectoryApi = DouyuCate3DirectoryApi(client)
-  private val douyuStreamResolver = DouyuStreamUrlResolverAndroid(appContext, client)
+  private val douyuCookieStore = DouyuCookieStoreAndroid(appContext)
+  private val douyuStreamResolver = DouyuStreamUrlResolverAndroid(appContext, client) {
+    douyuCookieStore.getCookie()
+  }
   private val douyuDanmakuClient = DouyuDanmakuClientAndroid()
   private val douyuSearchApi = DouyuSearchApiAndroid(client)
 
@@ -775,14 +779,18 @@ class AndroidDtvRepository(
         val rate = canonicalQuality?.rate ?: actualQualityId.toIntOrNull()
           ?: error("当前直播不提供所选画质")
         if (info.variants.none { it.rate == rate }) error("当前直播不提供所选画质")
-        val url = douyuStreamResolver.resolve(
+        val resolved = douyuStreamResolver.resolveDetailed(
           roomId = roomId,
           quality = rate.toString(),
           cdn = canonicalLineId,
         )
+        val appliedQualityId = resolved.appliedRate
+          ?.takeIf { it >= 0 }
+          ?.toString()
+          ?: rate.toString()
         ResolvedPlayback(
-          url = url,
-          qualityId = rate.toString(),
+          url = resolved.url,
+          qualityId = appliedQualityId,
           lineId = canonicalLineId,
         )
       }
@@ -880,5 +888,17 @@ class AndroidDtvRepository(
 
   override suspend fun clearBilibiliCookie() {
     bilibiliCookieStore.clear()
+  }
+
+  override suspend fun getDouyuCookie(): String? {
+    return douyuCookieStore.getCookie()
+  }
+
+  override suspend fun mergeDouyuCookie(cookieHeader: String) {
+    douyuCookieStore.mergeFromCookieHeader(cookieHeader)
+  }
+
+  override suspend fun clearDouyuCookie() {
+    douyuCookieStore.clear()
   }
 }
