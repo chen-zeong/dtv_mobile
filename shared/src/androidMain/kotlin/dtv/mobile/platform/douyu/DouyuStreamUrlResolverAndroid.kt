@@ -24,6 +24,7 @@ import kotlin.math.roundToLong
 class DouyuStreamUrlResolverAndroid(
   private val appContext: Context,
   private val client: HttpClient,
+  private val cookieProvider: () -> String? = { null },
 ) {
   private val signer = DouyuJsSignerAndroid(appContext)
   private val json = Json {
@@ -35,7 +36,13 @@ class DouyuStreamUrlResolverAndroid(
     roomId: String,
     quality: String? = null,
     cdn: String? = null,
-  ): String = withContext(Dispatchers.IO) {
+  ): String = resolveDetailed(roomId, quality, cdn).url
+
+  suspend fun resolveDetailed(
+    roomId: String,
+    quality: String? = null,
+    cdn: String? = null,
+  ): DouyuResolvedUrl = withContext(Dispatchers.IO) {
     val (realRoomId, isLive) = fetchRoomDetail(roomId)
     if (!isLive) error("主播未开播")
 
@@ -136,7 +143,12 @@ class DouyuStreamUrlResolverAndroid(
     )
   }
 
-  private suspend fun getPlayUrl(roomId: String, signData: String, rate: Int, cdn: String): String {
+  private suspend fun getPlayUrl(
+    roomId: String,
+    signData: String,
+    rate: Int,
+    cdn: String,
+  ): DouyuResolvedUrl {
     val payload = "$signData&cdn=$cdn&rate=$rate"
     val url = "https://www.douyu.com/lapi/live/getH5Play/$roomId"
     val httpResp = client.post(url) {
@@ -151,7 +163,10 @@ class DouyuStreamUrlResolverAndroid(
     val data = resp.data ?: error("No data field in response")
     val rtmpUrl = data.rtmpUrl ?: error("No rtmp_url field")
     val rtmpLive = data.rtmpLive?.let(::decodeHtmlEntities) ?: error("No rtmp_live field")
-    return "$rtmpUrl/$rtmpLive"
+    return DouyuResolvedUrl(
+      url = "$rtmpUrl/$rtmpLive",
+      appliedRate = data.rate,
+    )
   }
 
   private fun buildQualityPayload(signData: String): String =
@@ -161,6 +176,10 @@ class DouyuStreamUrlResolverAndroid(
     headers {
       set(HttpHeaders.Referrer, "https://www.douyu.com/$roomId")
       set(HttpHeaders.UserAgent, DOUYU_USER_AGENT)
+      cookieProvider()
+        ?.let { DouyuCookieHeader.sanitize(it, DEFAULT_DOUYU_DID) }
+        ?.takeIf { it.isNotBlank() }
+        ?.let { set(HttpHeaders.Cookie, it) }
     }
   }
 
@@ -225,6 +244,11 @@ class DouyuStreamUrlResolverAndroid(
       else -> findByKeyword(canonical)
     }
   }
+
+  data class DouyuResolvedUrl(
+    val url: String,
+    val appliedRate: Int?,
+  )
 
   private data class DouyuRateVariant(
     val name: String,

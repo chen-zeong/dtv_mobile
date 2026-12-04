@@ -61,6 +61,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import dtv.mobile.model.Platform
 import dtv.mobile.ui.components.BilibiliWebLoginSheet
+import dtv.mobile.ui.components.DouyuWebLoginSheet
 import dtv.mobile.util.runSuspendCatching
 import kotlinx.coroutines.launch
 
@@ -72,6 +73,8 @@ fun RootScaffold(appState: AppState) {
 
   var showBilibiliLoginSheet by remember { mutableStateOf(false) }
   var bilibiliLoggedIn by remember { mutableStateOf(false) }
+  var showDouyuLoginSheet by remember { mutableStateOf(false) }
+  var douyuLoggedIn by remember { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
 
   LaunchedEffect(Unit) {
@@ -82,8 +85,15 @@ fun RootScaffold(appState: AppState) {
 
   LaunchedEffect(appState.currentScreen, appState.selectedPlatform) {
     if (appState.currentScreen != Screen.Platform) return@LaunchedEffect
-    if (appState.selectedPlatform != Platform.Bilibili) return@LaunchedEffect
-    bilibiliLoggedIn = !runSuspendCatching { appState.repo.getBilibiliCookie() }.getOrNull().isNullOrBlank()
+    when (appState.selectedPlatform) {
+      Platform.Bilibili -> {
+        bilibiliLoggedIn = !runSuspendCatching { appState.repo.getBilibiliCookie() }.getOrNull().isNullOrBlank()
+      }
+      Platform.Douyu -> {
+        douyuLoggedIn = !runSuspendCatching { appState.repo.getDouyuCookie() }.getOrNull().isNullOrBlank()
+      }
+      else -> Unit
+    }
   }
 
   if (showBilibiliLoginSheet) {
@@ -93,6 +103,18 @@ fun RootScaffold(appState: AppState) {
         scope.launch {
           appState.repo.mergeBilibiliCookie(cookieHeader)
           bilibiliLoggedIn = !appState.repo.getBilibiliCookie().isNullOrBlank()
+        }
+      },
+    )
+  }
+
+  if (showDouyuLoginSheet) {
+    DouyuWebLoginSheet(
+      onDismissRequest = { showDouyuLoginSheet = false },
+      onCookieCaptured = { cookieHeader ->
+        scope.launch {
+          appState.repo.mergeDouyuCookie(cookieHeader)
+          douyuLoggedIn = !appState.repo.getDouyuCookie().isNullOrBlank()
         }
       },
     )
@@ -154,6 +176,15 @@ fun RootScaffold(appState: AppState) {
               scope.launch {
                 appState.repo.clearBilibiliCookie()
                 bilibiliLoggedIn = false
+              }
+            },
+            showDouyuLogin = appState.currentScreen == Screen.Platform && appState.selectedPlatform == Platform.Douyu,
+            douyuLoggedIn = douyuLoggedIn,
+            onDouyuLoginClick = { showDouyuLoginSheet = true },
+            onDouyuLogoutClick = {
+              scope.launch {
+                appState.repo.clearDouyuCookie()
+                douyuLoggedIn = false
               }
             },
             showThemeToggle = appState.currentScreen == Screen.Home,
@@ -231,6 +262,10 @@ private fun HubTopBar(
   bilibiliLoggedIn: Boolean,
   onBilibiliLoginClick: () -> Unit,
   onBilibiliLogoutClick: () -> Unit,
+  showDouyuLogin: Boolean,
+  douyuLoggedIn: Boolean,
+  onDouyuLoginClick: () -> Unit,
+  onDouyuLogoutClick: () -> Unit,
   showThemeToggle: Boolean,
   onThemeToggle: () -> Unit,
   showSearch: Boolean,
@@ -309,14 +344,20 @@ private fun HubTopBar(
           )
         }
       } else {
-        if (showBilibiliLogin) {
+        if (showBilibiliLogin || showDouyuLogin) {
+          val loggedIn = if (showDouyuLogin) douyuLoggedIn else bilibiliLoggedIn
           IconButton(
-            onClick = if (bilibiliLoggedIn) onBilibiliLogoutClick else onBilibiliLoginClick,
+            onClick = when {
+              showDouyuLogin && loggedIn -> onDouyuLogoutClick
+              showDouyuLogin -> onDouyuLoginClick
+              loggedIn -> onBilibiliLogoutClick
+              else -> onBilibiliLoginClick
+            },
           ) {
             Icon(
-              imageVector = if (bilibiliLoggedIn) Icons.AutoMirrored.Filled.Logout else Icons.Default.AccountCircle,
-              contentDescription = if (bilibiliLoggedIn) "退出登录" else "登录",
-              tint = if (bilibiliLoggedIn) {
+              imageVector = if (loggedIn) Icons.AutoMirrored.Filled.Logout else Icons.Default.AccountCircle,
+              contentDescription = if (loggedIn) "退出登录" else "登录",
+              tint = if (loggedIn) {
                 MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
               } else {
                 MaterialTheme.colorScheme.primary

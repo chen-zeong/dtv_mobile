@@ -47,6 +47,7 @@ kotlin {
         implementation("app.cash.quickjs:quickjs-android:0.9.2")
         implementation("androidx.core:core-ktx:1.13.1")
         implementation("androidx.activity:activity-compose:1.9.2")
+        implementation("androidx.webkit:webkit:1.13.0")
 
         val media3Version = "1.3.1"
         implementation("androidx.media3:media3-exoplayer:$media3Version")
